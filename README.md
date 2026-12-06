@@ -1,7 +1,7 @@
 # Monthly Grocery Planner
 
 Android app for the monthly cycle: check stock, build the shopping list, estimate cost, shop, update stock.
-Based on the `monthly-grocery-planner` skill. Two homes (Kanjirapally, Bangalore) with separate stock.
+Based on the `monthly-grocery-planner` skill. One home (Kanjirapally) for now. Bangalore is paused; add it back to HOMES in www/app.js.
 All questions are tap choices (Enough / Low / Out, Bought / Not bought, category and unit chips).
 Data stays on the phone. Use More > Save backup file now and then.
 

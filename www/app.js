@@ -4,7 +4,8 @@
 const CATS = ['Staples and grocery', 'Household and cleaning', 'Fresh produce', 'Medicines and misc'];
 const UNITS = ['kg', 'L', 'pack', 'piece'];
 const SOURCES = ['Wholesale', 'Supermarket'];
-const HOMES = ['Kanjirapally', 'Bangalore'];
+// Bangalore is paused for now. Add it back here to bring the home picker back.
+const HOMES = ['Kanjirapally'];
 const FRESH = 'Fresh produce';
 const STALE_DAYS = 21;
 const BUFFER = 1.1;
@@ -150,7 +151,7 @@ function render() {
   const title = { check: 'Stock check', list: 'Shopping list', stock: 'Home stock', budget: 'Budget', more: 'More' }[ui.tab];
   app.innerHTML = `
     <header><div><h1>${title}</h1><div class="mute">${esc(db.home)}</div></div>
-      <button class="chip" data-act="switchHome">Change home</button></header>
+      ${HOMES.length > 1 ? '<button class="chip" data-act="switchHome">Change home</button>' : ''}</header>
     ${views[ui.tab]()}
     ${ui.tab === 'stock' ? '<button class="fab" data-act="addItem" aria-label="Add item">+</button>' : ''}
     <nav><div class="in">${[['check', '✔', 'Check'], ['list', '🛒', 'List'], ['stock', '📦', 'Stock'], ['budget', '₹', 'Budget'], ['more', '⋯', 'More']]
@@ -549,5 +550,6 @@ window.addEventListener('beforeinstallprompt', e => {
 actions.install = () => { if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } };
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+if (HOMES.length === 1 && db.home !== HOMES[0]) { db.home = HOMES[0]; ensureHome(db.home); save(); }
 render();
 askPersist();
