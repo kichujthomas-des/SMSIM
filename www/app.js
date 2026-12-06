@@ -34,7 +34,8 @@ const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezone
 const daysAgo = iso => iso ? Math.round((new Date(todayISO()) - new Date(iso)) / 864e5) : null;
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const fmt = n => n == null ? '' : String(Math.round(n * 100) / 100);
-const label = it => esc(it.name) + (it.nameMl ? ` <span class="sub">${esc(it.nameMl)}</span>` : '');
+const label = it => esc(it.name) + (it.nameMl && it.nameMl !== it.name ? ` <span class="sub">${esc(it.nameMl)}</span>` : '');
+const thumb = it => it.photo ? `<img class="th" src="${it.photo}" alt="">` : '';
 const money = n => n == null ? 'no price' : 'Rs ' + Math.round(n).toLocaleString('en-IN');
 const shortDate = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 
@@ -192,7 +193,9 @@ function checkView() {
   </div>
   ${missing.length ? `<div class="card"><b>${missing.length} items have no count yet.</b><p class="mute">Do a stock check, or fill in quantities in the Stock tab so the list can predict what runs out.</p>
     <button class="btn alt" data-act="setupWalk">Set up item details one by one</button></div>` : ''}
-  <button class="btn" data-act="tab" data-v="list">See shopping list (${l.all.length})</button>`;
+  <button class="btn" data-act="tab" data-v="list">See shopping list (${l.all.length})</button>
+  <button class="btn alt" data-act="addItem">Add a new item</button>
+  <button class="btn alt" data-act="requestItem">Request an item on WhatsApp</button>`;
 }
 function startCheck(mode) {
   const items = H().items;
@@ -227,7 +230,7 @@ function sessionView() {
   ${b.map(it => {
     const cur = freshCheck(it) ? it.check.status : '';
     const q = projectedQty(it);
-    return `<div class="card"><div class="nm">${label(it)}</div>
+    return `<div class="card"><div class="row">${thumb(it)}<div class="nm">${label(it)}</div></div>
       <div class="sub">${it.brand ? esc(it.brand) + '. ' : ''}${q != null ? 'Estimated at home: ' + fmt(q) + ' ' + it.unit : 'No count yet'}</div>
       <div class="chips">${[['ok', 'Enough'], ['low', 'Low'], ['out', 'Out']].map(([k, l]) =>
         `<button class="chip big ${k} ${cur === k ? 'on' : ''}" data-act="mark" data-id="${it.id}" data-v="${k}">${l}</button>`).join('')}</div></div>`;
@@ -248,7 +251,7 @@ function listView() {
     return `<h2>${title} <span class="mute">${note || ''}</span></h2>` + CATS.filter(c => byCat[c]).map(c => `
       <div class="card"><h3 style="margin-top:0">${esc(c)}</h3>${byCat[c].map(p => `
         <div class="item ${h.ticked[p.it.id] ? 'done' : ''}">
-          <div class="cb ${h.ticked[p.it.id] ? 'on' : ''}" data-act="tick" data-id="${p.it.id}">✓</div>
+          <div class="cb ${h.ticked[p.it.id] ? 'on' : ''}" data-act="tick" data-id="${p.it.id}">✓</div>${thumb(p.it)}
           <div class="grow" data-act="tick" data-id="${p.it.id}"><div class="nm">${label(p.it)}</div>
             <div class="sub">${p.it.brand ? esc(p.it.brand) + '. ' : ''}${p.packs} x ${fmt(p.it.pack || 1)} ${esc(p.it.unit)} = ${fmt(p.qty)} ${esc(p.it.unit)}. ${esc(p.reason)}</div></div>
           <div class="right sub">${p.cost != null ? money(p.cost) : 'no price'}</div></div>`).join('')}</div>`).join('');
@@ -260,7 +263,8 @@ function listView() {
   <div class="card"><div class="row sp"><span>Monthly total (wholesale + supermarket)</span><span class="total">${money(sum(l.monthly))}</span></div>
     <p class="mute">Fresh top-up about ${money(sum(l.weekly))} per week. ${ticked} of ${l.all.length} ticked.</p></div>
   <button class="btn" data-act="startBuy">I am done shopping, update stock</button>
-  <button class="btn alt" data-act="shareList">Share or copy this list</button>`;
+  <button class="btn alt" data-act="shareList">Share or copy this list</button>
+  <button class="btn alt" data-act="requestItem">Request an item on WhatsApp</button>`;
 }
 function listText() {
   const l = buildList(); let t = `Grocery list: ${db.home}\n`;
@@ -290,7 +294,7 @@ function buySheet() {
   return `<h2 style="margin-top:0">What did you buy?</h2><p class="mute">Tap Bought or Not bought. Not bought items stay on the next list.</p>
   ${ui.buy.map((b, i) => {
     const it = h.items.find(x => x.id === b.id);
-    return `<div class="card"><div class="nm">${label(it)} <span class="sub">(${fmt(it.pack || 1)} ${esc(it.unit)} packs)</span></div>
+    return `<div class="card"><div class="row">${thumb(it)}<div class="nm">${label(it)} <span class="sub">(${fmt(it.pack || 1)} ${esc(it.unit)} packs)</span></div></div>
       <div class="chips"><button class="chip big ok ${b.status === 'bought' ? 'on' : ''}" data-act="buyMark" data-i="${i}" data-v="bought">Bought</button>
       <button class="chip big out ${b.status === 'skip' ? 'on' : ''}" data-act="buyMark" data-i="${i}" data-v="skip">Not bought</button></div>
       ${b.status === 'bought' ? `<div class="grid2"><div><label class="f">Packs bought</label><input type="number" inputmode="decimal" step="any" value="${fmt(b.packs)}" data-buy="${i}" data-k="packs"></div>
@@ -335,7 +339,7 @@ function stockView() {
   ${chips(['All', ...CATS], ui.filter, 'filter')}
   <div class="card" style="padding:4px 14px">${items.map(it => {
     const st = statusOf(it), q = projectedQty(it);
-    return `<div class="item" data-act="editItem" data-id="${it.id}"><div class="grow"><div class="nm">${label(it)}</div>
+    return `<div class="item" data-act="editItem" data-id="${it.id}">${thumb(it)}<div class="grow"><div class="nm">${label(it)}</div>
       <div class="sub">${it.brand ? esc(it.brand) + '. ' : ''}${q != null ? '~' + fmt(q) + ' ' + esc(it.unit) + ' at home' : 'Tap to add count'}${it.monthly ? '. Uses ' + fmt(it.monthly) + '/month' : ''}</div></div>
       <span class="badge ${st === 'unknown' ? '' : st}">${lbl[st]}</span></div>`;
   }).join('') || '<p class="mute">No items match.</p>'}</div>`;
@@ -343,9 +347,15 @@ function stockView() {
 function itemSheet() {
   const d = ui.draft;
   return `<h2 style="margin-top:0">${d.isNew ? 'Add item' : esc(d.name || 'Edit item')}</h2>
-  <label class="f">Item name (English)</label><input type="text" data-f="name" value="${esc(d.name)}">
-  <label class="f">Malayalam name (optional)</label><input type="text" data-f="nameMl" value="${esc(d.nameMl)}">
+  <p class="mute">Type the name in English or in Malayalam. One is enough.</p>
+  <label class="f">Name in English</label><input type="text" data-f="name" value="${esc(d.name)}">
+  <label class="f">Name in Malayalam</label><input type="text" data-f="nameMl" value="${esc(d.nameMl)}">
   <label class="f">Preferred brand</label><input type="text" data-f="brand" value="${esc(d.brand)}">
+  <label class="f">Photo of the item or pack (optional)</label>
+  ${d.photo ? `<img class="ref" src="${d.photo}" alt="Item photo">` : ''}
+  <div class="row"><label class="btn alt small" style="display:inline-flex;align-items:center">${d.photo ? 'Retake photo' : 'Take or choose photo'}
+    <input type="file" accept="image/*" data-act="itemPhoto" hidden></label>
+  ${d.photo ? '<button class="btn danger small" data-act="removePhoto">Remove photo</button>' : ''}</div>
   <label class="f">Category</label>${chips(CATS, d.category, 'pick', 'data-f="category"')}
   <label class="f">Unit</label>${chips(UNITS, d.unit, 'pick', 'data-f="unit"')}
   <label class="f">Where to buy</label>${chips(SOURCES, d.source, 'pick', 'data-f="source"')}
@@ -370,8 +380,9 @@ function syncDraft() {
 }
 function saveItem() {
   syncDraft(); const d = ui.draft, h = H();
-  if (!d.name || !d.name.trim()) { toast('Give the item a name'); return; }
-  const item = { ...d }; delete item.isNew; item.name = item.name.trim();
+  if (!(d.name && d.name.trim()) && !(d.nameMl && d.nameMl.trim())) { toast('Type a name in English or Malayalam'); return; }
+  const item = { ...d }; delete item.isNew;
+  item.nameMl = (item.nameMl || '').trim(); item.name = (item.name || '').trim() || item.nameMl;
   const old = h.items.find(i => i.id === item.id);
   if (old) {
     if (item.qty !== old.qty) { item.qtyDate = todayISO(); item.check = null; }
@@ -433,10 +444,61 @@ function moreView() {
     <div id="installSlot"></div></div>`;
 }
 
+/* --- Request an item by WhatsApp --- */
+function requestSheet() {
+  const r = ui.req;
+  return `<h2 style="margin-top:0">Request an item</h2>
+  <p class="mute">This sends a WhatsApp message to whoever does the shopping. It does not change your stock list.</p>
+  <label class="f">Your name</label><input type="text" data-r="me" value="${esc(r.me)}">
+  <label class="f">What do you need? (English or Malayalam)</label><input type="text" data-r="name" value="${esc(r.name)}">
+  <label class="f">How much (optional)</label><input type="text" data-r="qty" placeholder="for example 1 jar or 2 kg" value="${esc(r.qty)}">
+  <label class="f">Brand or note (optional)</label><input type="text" data-r="note" value="${esc(r.note)}">
+  ${r.photo ? `<img class="ref" src="${r.photo}" alt="Request photo">` : ''}
+  <label class="btn alt small" style="display:inline-flex;align-items:center">${r.photo ? 'Retake photo' : 'Add a photo (optional)'}
+    <input type="file" accept="image/*" data-act="reqPhoto" hidden></label>
+  <button class="btn" data-act="sendRequest">Send on WhatsApp</button>
+  <button class="btn alt" data-act="closeSheet">Cancel</button>`;
+}
+function syncReq() {
+  document.querySelectorAll('[data-r]').forEach(el => { ui.req[el.dataset.r] = el.value; });
+}
+async function sendRequest() {
+  syncReq(); const r = ui.req;
+  if (!r.name.trim()) { toast('Type what you need'); return; }
+  db.me = r.me.trim(); save();
+  const text = `Grocery request (${db.home})\nItem: ${r.name.trim()}` + (r.qty.trim() ? `\nQuantity: ${r.qty.trim()}` : '') +
+    (r.note.trim() ? `\nNote: ${r.note.trim()}` : '') + (db.me ? `\nFrom: ${db.me}` : '');
+  try {
+    if (r.photo && navigator.canShare) {
+      const blob = await (await fetch(r.photo)).blob();
+      const file = new File([blob], 'item.jpg', { type: 'image/jpeg' });
+      if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); ui.sheet = null; render(); return; }
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text + (r.photo ? '\n(Photo could not be attached. Send it separately.)' : '')), '_blank');
+  ui.sheet = null; render();
+}
+function shrink(file, max) {
+  return new Promise(resolve => {
+    const rd = new FileReader();
+    rd.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); resolve(c.toDataURL('image/jpeg', 0.7));
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+
 /* --- Sheets and dialogs --- */
 function sheetHTML() {
   if (ui.sheet === 'item') return itemSheet();
   if (ui.sheet === 'buy') return buySheet();
+  if (ui.sheet === 'request') return requestSheet();
   if (ui.sheet === 'home') return `<h2 style="margin-top:0">Switch home</h2><p class="mute">Items and quantities are never mixed between homes.</p>
     <div class="chips">${HOMES.map(h => `<button class="chip big ${h === db.home ? 'on' : ''}" data-act="setHome" data-v="${h}">${h}</button>`).join('')}</div>
     <button class="btn alt" data-act="closeSheet">Cancel</button>`;
@@ -475,8 +537,11 @@ const actions = {
   startBuy() { startBuy(); },
   buyMark(el) { const b = ui.buy[+el.dataset.i]; b.status = b.status === el.dataset.v ? null : el.dataset.v; syncBuy(); render(); },
   saveBuy() { syncBuy(); saveBuy(); },
+  requestItem() { ui.req = { me: db.me || '', name: '', qty: '', note: '', photo: '' }; ui.sheet = 'request'; render(); },
+  sendRequest() { sendRequest(); },
+  removePhoto() { syncDraft(); ui.draft.photo = ''; render(); },
   filter(el) { ui.filter = el.dataset.v; render(); },
-  addItem() { ui.draft = { id: uid(), isNew: true, name: '', category: CATS[0], unit: 'kg', source: 'Supermarket', pack: 1, qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '', brand: '', nameMl: '', qtyDate: '', check: null, carry: false }; ui.sheet = 'item'; render(); },
+  addItem() { ui.draft = { id: uid(), isNew: true, name: '', category: CATS[0], unit: 'kg', source: 'Supermarket', pack: 1, qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '', brand: '', nameMl: '', photo: '', qtyDate: '', check: null, carry: false }; ui.sheet = 'item'; render(); },
   editItem(el) { ui.draft = { ...H().items.find(i => i.id === el.dataset.id) }; ui.sheet = 'item'; render(); },
   pick(el) { syncDraft(); ui.draft[el.dataset.f] = el.dataset.v; render(); },
   saveItem() { saveItem(); },
@@ -526,7 +591,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.act === 'photo' && el.files[0]) {
+  if (el.dataset.act === 'itemPhoto' && el.files[0]) {
+    syncDraft(); shrink(el.files[0], 320).then(d => { ui.draft.photo = d; render(); });
+  } else if (el.dataset.act === 'reqPhoto' && el.files[0]) {
+    syncReq(); shrink(el.files[0], 900).then(d => { ui.req.photo = d; render(); });
+  } else if (el.dataset.act === 'photo' && el.files[0]) {
     const r = new FileReader(); r.onload = () => { ui.photo = r.result; render(); }; r.readAsDataURL(el.files[0]);
   } else if (el.dataset.act === 'importJson' && el.files[0]) {
     const r = new FileReader();

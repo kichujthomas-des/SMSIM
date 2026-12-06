@@ -1,4 +1,4 @@
-const CACHE = 'grocery-planner-v4';
+const CACHE = 'grocery-planner-v5';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => {
