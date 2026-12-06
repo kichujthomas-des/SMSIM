@@ -34,6 +34,7 @@ const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezone
 const daysAgo = iso => iso ? Math.round((new Date(todayISO()) - new Date(iso)) / 864e5) : null;
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const fmt = n => n == null ? '' : String(Math.round(n * 100) / 100);
+const label = it => esc(it.name) + (it.nameMl ? ` <span class="sub">${esc(it.nameMl)}</span>` : '');
 const money = n => n == null ? 'no price' : 'Rs ' + Math.round(n).toLocaleString('en-IN');
 const shortDate = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 
@@ -68,7 +69,7 @@ const backupDue = () => hasData() && (backupDays() == null || backupDays() > 30)
 function starterItems() {
   return STARTER.map(([name, c, unit, source, pack]) => ({
     id: uid(), name, category: CATS[c], unit, source, pack,
-    qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '',
+    qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '', brand: '', nameMl: '',
     qtyDate: '', check: null, carry: false
   }));
 }
@@ -226,8 +227,8 @@ function sessionView() {
   ${b.map(it => {
     const cur = freshCheck(it) ? it.check.status : '';
     const q = projectedQty(it);
-    return `<div class="card"><div class="nm">${esc(it.name)}</div>
-      <div class="sub">${q != null ? 'Estimated at home: ' + fmt(q) + ' ' + it.unit : 'No count yet'}</div>
+    return `<div class="card"><div class="nm">${label(it)}</div>
+      <div class="sub">${it.brand ? esc(it.brand) + '. ' : ''}${q != null ? 'Estimated at home: ' + fmt(q) + ' ' + it.unit : 'No count yet'}</div>
       <div class="chips">${[['ok', 'Enough'], ['low', 'Low'], ['out', 'Out']].map(([k, l]) =>
         `<button class="chip big ${k} ${cur === k ? 'on' : ''}" data-act="mark" data-id="${it.id}" data-v="${k}">${l}</button>`).join('')}</div></div>`;
   }).join('')}
@@ -248,8 +249,8 @@ function listView() {
       <div class="card"><h3 style="margin-top:0">${esc(c)}</h3>${byCat[c].map(p => `
         <div class="item ${h.ticked[p.it.id] ? 'done' : ''}">
           <div class="cb ${h.ticked[p.it.id] ? 'on' : ''}" data-act="tick" data-id="${p.it.id}">✓</div>
-          <div class="grow" data-act="tick" data-id="${p.it.id}"><div class="nm">${esc(p.it.name)}</div>
-            <div class="sub">${p.packs} x ${fmt(p.it.pack || 1)} ${esc(p.it.unit)} = ${fmt(p.qty)} ${esc(p.it.unit)}. ${esc(p.reason)}</div></div>
+          <div class="grow" data-act="tick" data-id="${p.it.id}"><div class="nm">${label(p.it)}</div>
+            <div class="sub">${p.it.brand ? esc(p.it.brand) + '. ' : ''}${p.packs} x ${fmt(p.it.pack || 1)} ${esc(p.it.unit)} = ${fmt(p.qty)} ${esc(p.it.unit)}. ${esc(p.reason)}</div></div>
           <div class="right sub">${p.cost != null ? money(p.cost) : 'no price'}</div></div>`).join('')}</div>`).join('');
   };
   const wh = l.monthly.filter(p => p.it.source === 'Wholesale'), sm = l.monthly.filter(p => p.it.source !== 'Wholesale');
@@ -269,7 +270,7 @@ function listText() {
     const byCat = group(arr, p => p.it.category);
     CATS.filter(c => byCat[c]).forEach(c => {
       t += `${c}\n`;
-      byCat[c].forEach(p => t += `[ ] ${p.it.name}: ${p.packs} x ${fmt(p.it.pack || 1)} ${p.it.unit} (${p.cost != null ? money(p.cost) : 'no price'})\n`);
+      byCat[c].forEach(p => t += `[ ] ${p.it.name}${p.it.brand ? ' (' + p.it.brand + ')' : ''}: ${p.packs} x ${fmt(p.it.pack || 1)} ${p.it.unit} (${p.cost != null ? money(p.cost) : 'no price'})\n`);
     });
   };
   block('Wholesale', l.monthly.filter(p => p.it.source === 'Wholesale'));
@@ -289,7 +290,7 @@ function buySheet() {
   return `<h2 style="margin-top:0">What did you buy?</h2><p class="mute">Tap Bought or Not bought. Not bought items stay on the next list.</p>
   ${ui.buy.map((b, i) => {
     const it = h.items.find(x => x.id === b.id);
-    return `<div class="card"><div class="nm">${esc(it.name)} <span class="sub">(${fmt(it.pack || 1)} ${esc(it.unit)} packs)</span></div>
+    return `<div class="card"><div class="nm">${label(it)} <span class="sub">(${fmt(it.pack || 1)} ${esc(it.unit)} packs)</span></div>
       <div class="chips"><button class="chip big ok ${b.status === 'bought' ? 'on' : ''}" data-act="buyMark" data-i="${i}" data-v="bought">Bought</button>
       <button class="chip big out ${b.status === 'skip' ? 'on' : ''}" data-act="buyMark" data-i="${i}" data-v="skip">Not bought</button></div>
       ${b.status === 'bought' ? `<div class="grid2"><div><label class="f">Packs bought</label><input type="number" inputmode="decimal" step="any" value="${fmt(b.packs)}" data-buy="${i}" data-k="packs"></div>
@@ -334,15 +335,17 @@ function stockView() {
   ${chips(['All', ...CATS], ui.filter, 'filter')}
   <div class="card" style="padding:4px 14px">${items.map(it => {
     const st = statusOf(it), q = projectedQty(it);
-    return `<div class="item" data-act="editItem" data-id="${it.id}"><div class="grow"><div class="nm">${esc(it.name)}</div>
-      <div class="sub">${q != null ? '~' + fmt(q) + ' ' + esc(it.unit) + ' at home' : 'Tap to add count'}${it.monthly ? '. Uses ' + fmt(it.monthly) + '/month' : ''}</div></div>
+    return `<div class="item" data-act="editItem" data-id="${it.id}"><div class="grow"><div class="nm">${label(it)}</div>
+      <div class="sub">${it.brand ? esc(it.brand) + '. ' : ''}${q != null ? '~' + fmt(q) + ' ' + esc(it.unit) + ' at home' : 'Tap to add count'}${it.monthly ? '. Uses ' + fmt(it.monthly) + '/month' : ''}</div></div>
       <span class="badge ${st === 'unknown' ? '' : st}">${lbl[st]}</span></div>`;
   }).join('') || '<p class="mute">No items match.</p>'}</div>`;
 }
 function itemSheet() {
   const d = ui.draft;
   return `<h2 style="margin-top:0">${d.isNew ? 'Add item' : esc(d.name || 'Edit item')}</h2>
-  <label class="f">Item name</label><input type="text" data-f="name" value="${esc(d.name)}">
+  <label class="f">Item name (English)</label><input type="text" data-f="name" value="${esc(d.name)}">
+  <label class="f">Malayalam name (optional)</label><input type="text" data-f="nameMl" value="${esc(d.nameMl)}">
+  <label class="f">Preferred brand</label><input type="text" data-f="brand" value="${esc(d.brand)}">
   <label class="f">Category</label>${chips(CATS, d.category, 'pick', 'data-f="category"')}
   <label class="f">Unit</label>${chips(UNITS, d.unit, 'pick', 'data-f="unit"')}
   <label class="f">Where to buy</label>${chips(SOURCES, d.source, 'pick', 'data-f="source"')}
@@ -473,7 +476,7 @@ const actions = {
   buyMark(el) { const b = ui.buy[+el.dataset.i]; b.status = b.status === el.dataset.v ? null : el.dataset.v; syncBuy(); render(); },
   saveBuy() { syncBuy(); saveBuy(); },
   filter(el) { ui.filter = el.dataset.v; render(); },
-  addItem() { ui.draft = { id: uid(), isNew: true, name: '', category: CATS[0], unit: 'kg', source: 'Supermarket', pack: 1, qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '', qtyDate: '', check: null, carry: false }; ui.sheet = 'item'; render(); },
+  addItem() { ui.draft = { id: uid(), isNew: true, name: '', category: CATS[0], unit: 'kg', source: 'Supermarket', pack: 1, qty: null, reorder: null, monthly: null, price: null, bought: '', notes: '', brand: '', nameMl: '', qtyDate: '', check: null, carry: false }; ui.sheet = 'item'; render(); },
   editItem(el) { ui.draft = { ...H().items.find(i => i.id === el.dataset.id) }; ui.sheet = 'item'; render(); },
   pick(el) { syncDraft(); ui.draft[el.dataset.f] = el.dataset.v; render(); },
   saveItem() { saveItem(); },
@@ -501,9 +504,9 @@ const actions = {
     toast('Backup saved to your Downloads'); render();
   },
   exportCsv() {
-    const cols = ['Item', 'Category', 'Unit', 'Current qty', 'Reorder at', 'Monthly use', 'Source', 'Pack size', 'Last price', 'Last bought', 'Notes'];
+    const cols = ['Item', 'Category', 'Unit', 'Current qty', 'Reorder at', 'Monthly use', 'Source', 'Pack size', 'Last price', 'Last bought', 'Notes', 'Brand', 'Malayalam name'];
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const rows = H().items.map(i => [i.name, i.category, i.unit, i.qty, i.reorder, i.monthly, i.source, i.pack, i.price, i.bought, i.notes].map(q).join(','));
+    const rows = H().items.map(i => [i.name, i.category, i.unit, i.qty, i.reorder, i.monthly, i.source, i.pack, i.price, i.bought, i.notes, i.brand, i.nameMl].map(q).join(','));
     download(`${db.home}-inventory.csv`, [cols.map(q).join(','), ...rows].join('\n'), 'text/csv');
   }
 };
