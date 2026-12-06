@@ -51,6 +51,19 @@ function load() {
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Could not save. Storage may be full.'); }
 }
+/* Ask the browser to keep our data when storage runs low. */
+let persisted = null;
+async function askPersist() {
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+      if (ui && ui.tab === 'more') render();
+    }
+  } catch (e) { /* not supported */ }
+}
+const hasData = () => Object.values(db.homes).some(h => h.trips.length || h.items.some(i => i.qty != null || i.monthly != null));
+const backupDays = () => db.lastBackup ? daysAgo(db.lastBackup) : null;
+const backupDue = () => hasData() && (backupDays() == null || backupDays() > 30);
 function starterItems() {
   return STARTER.map(([name, c, unit, source, pack]) => ({
     id: uid(), name, category: CATS[c], unit, source, pack,
@@ -161,6 +174,9 @@ function checkView() {
   const stale = items.filter(isStale), missing = items.filter(i => i.qty == null && !freshCheck(i));
   const l = buildList();
   return `
+  ${backupDue() ? `<div class="card" style="background:var(--warn-bg)"><b>Save a backup</b>
+    <p class="mute">${backupDays() == null ? 'You have not saved a backup yet.' : 'Last backup was ' + backupDays() + ' days ago.'} Your data lives only on this phone.</p>
+    <button class="btn small" data-act="exportJson">Save backup now</button></div>` : ''}
   <div class="card"><h2 style="margin-top:0">Monthly cycle</h2>
     <p>1. Check stock &nbsp; 2. Review list &nbsp; 3. Shop &nbsp; 4. Update stock</p>
     <p class="mute">${items.length} items. ${stale.length} not updated in ${STALE_DAYS}+ days. ${l.all.length} on the shopping list.</p></div>
@@ -302,6 +318,11 @@ function saveBuy() {
   if (lines.length) h.trips.push({ date, total, lines, bySource, byCategory, skipped });
   h.ticked = {}; ui.buy = null; ui.sheet = null; save(); ui.tab = 'budget'; render();
   toast(`Stock updated. ${skipped.length} carried over.`);
+  if (backupDays() == null || backupDays() >= 7) {
+    ask('Save a backup now?', 'Stock and prices just changed. A backup file protects them if the phone is reset or the app data is cleared.', [
+      { label: 'Save backup', fn() { ui.sheet = null; actions.exportJson(); } },
+      { label: 'Later', cls: 'alt', fn() { ui.sheet = null; render(); } }]);
+  }
 }
 
 /* --- Stock tab --- */
@@ -395,7 +416,8 @@ function budgetView() {
 /* --- More tab --- */
 function moreView() {
   return `<div class="card"><h2 style="margin-top:0">Backup</h2>
-    <p class="mute">Your data lives only on this phone. Save a backup file now and then.</p>
+    <p class="mute">Your data lives only on this phone. Last backup: <b>${db.lastBackup ? shortDate(db.lastBackup) + ' (' + backupDays() + ' days ago)' : 'never'}</b>.</p>
+    <p class="mute">Storage protection: <b>${persisted === true ? 'On. The phone will not clear it when space is low.' : persisted === false ? 'Not granted. Installing the app to the home screen usually helps. Keep backups.' : 'Checking...'}</b></p>
     <button class="btn" data-act="exportJson">Save backup file</button>
     <label class="btn alt" style="display:flex;align-items:center;justify-content:center">Restore from backup<input type="file" accept=".json,application/json" data-act="importJson" hidden></label>
     <button class="btn alt" data-act="exportCsv">Export ${esc(db.home)} stock as spreadsheet (CSV)</button></div>
@@ -426,7 +448,7 @@ function ask(title, text, buttons) { ui.sheet = { dialog: { title, text, buttons
 /* ---------- actions ---------- */
 const actions = {
   tab(el) { ui.tab = el.dataset.v; ui.sess = null; window.scrollTo(0, 0); render(); },
-  setHome(el) { db.home = el.dataset.v; ensureHome(db.home); ui.sheet = null; ui.sess = null; ui.tab = 'check'; save(); render(); },
+  setHome(el) { db.home = el.dataset.v; ensureHome(db.home); ui.sheet = null; ui.sess = null; ui.tab = 'check'; save(); render(); askPersist(); },
   switchHome() { ui.sheet = 'home'; render(); },
   closeSheet() { ui.sheet = null; ui.draft = null; ui.buy = null; ui.setup = null; render(); },
   startCheck(el) { startCheck(el.dataset.v); },
@@ -472,7 +494,11 @@ const actions = {
       { label: 'Cancel', cls: 'alt', fn() { ui.sheet = null; render(); } }]);
   },
   dialog(el) { ui.sheet.dialog.buttons[+el.dataset.i].fn(); },
-  exportJson() { download(`grocery-backup-${todayISO()}.json`, JSON.stringify(db), 'application/json'); },
+  exportJson() {
+    db.lastBackup = todayISO(); save();
+    download(`grocery-backup-${todayISO()}.json`, JSON.stringify(db), 'application/json');
+    toast('Backup saved to your Downloads'); render();
+  },
   exportCsv() {
     const cols = ['Item', 'Category', 'Unit', 'Current qty', 'Reorder at', 'Monthly use', 'Source', 'Pack size', 'Last price', 'Last bought', 'Notes'];
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -524,3 +550,4 @@ actions.install = () => { if (deferredInstall) { deferredInstall.prompt(); defer
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 render();
+askPersist();
